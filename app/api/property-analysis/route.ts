@@ -239,17 +239,29 @@ Analyze all of the above and produce a detailed strategic report for this proper
   ]
 }`;
 
-    const text = await chat(prompt, 2500);
+    const text = await chat(prompt, 3000);
 
+    // Extract the outermost JSON object — handles markdown fences and trailing text
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");
-    const clean = start !== -1 && end !== -1 ? text.slice(start, end + 1) : text;
+    if (start === -1 || end === -1) {
+      return NextResponse.json({ error: "No JSON in response", raw: text.slice(0, 300) }, { status: 500 });
+    }
+    let clean = text.slice(start, end + 1);
+
+    // Repair common model mistakes: trailing commas before } or ]
+    clean = clean.replace(/,(\s*[}\]])/g, "$1");
 
     let analysis;
     try {
       analysis = JSON.parse(clean);
     } catch (err) {
-      return NextResponse.json({ error: "Parse error", raw: text.slice(0, 500) }, { status: 500 });
+      // Last resort: return raw so we can see what broke
+      return NextResponse.json({
+        error: "Parse error",
+        detail: String(err),
+        raw: clean.slice(0, 600),
+      }, { status: 500 });
     }
 
     return NextResponse.json({
