@@ -34,7 +34,7 @@ FurnishedFinder Property 401550 — listed as "Auntie Comfort's Oasis" in FF sys
 
 PROPERTY DETAILS:
 - 4BR/2BA, $2,895/mo, full house (not a unit — the entire home)
-- South St. Louis, near former St. Alexian Hospital / Tower Grove area
+- Dutchtown / Gravois Park, South St. Louis — near South Grand Blvd, Cherokee Street arts district
 - Utilities + internet included (cap $150)
 - Minimum stay: 30 days
 

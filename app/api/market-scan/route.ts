@@ -15,7 +15,7 @@ const PROPERTIES = [
     id: "prop-2",
     name: "Ohio Ave St. Louis",
     beds: 4, baths: 2, rent: 2895,
-    neighborhood: "South St. Louis / Tower Grove, MO",
+    neighborhood: "Dutchtown / Gravois Park, St. Louis, MO",
     zip: "63118",
   },
   {

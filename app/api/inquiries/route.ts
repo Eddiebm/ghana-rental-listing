@@ -343,6 +343,23 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
       if (!msg?.envelope) continue;
 
       const envelope = msg.envelope;
+
+      // Never reply to FF system/marketing emails — only real prospect inquiries
+      const fromAddress = (envelope.from?.[0] as Record<string, string> | undefined);
+      const fromEmail = fromAddress?.mailbox && fromAddress?.host
+        ? `${fromAddress.mailbox}@${fromAddress.host}`.toLowerCase() : "";
+      const BLOCKED_SENDERS = [
+        "hello@communications.furnishedfinder.com",
+        "noreply@furnishedfinder.com",
+        "no-reply@furnishedfinder.com",
+        "support@furnishedfinder.com",
+        "notifications@furnishedfinder.com",
+      ];
+      if (BLOCKED_SENDERS.some(b => fromEmail.includes(b) || fromEmail === b)) {
+        await client.messageFlagsAdd(String(uid), ["\\Seen"]);
+        continue;
+      }
+
       const subject = envelope.subject || "(No subject)";
       const messageId = envelope.messageId || "";
       const rawReferences = (envelope as Record<string, unknown>).references as string | undefined;
