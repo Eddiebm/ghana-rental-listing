@@ -183,21 +183,11 @@ Return JSON only:
       const result = { prospect: lead.prospectName, property: lead.account.property.name, decision: decision.reason, sent: false };
 
       if (decision.shouldFollowUp && decision.emailBody && lead.prospectEmail) {
-        try {
-          const transporter = nodemailer.createTransport({ service: "gmail", auth: { user: lead.account.user, pass: lead.account.password } });
-          await transporter.sendMail({
-            from: `"Bannerman-Menson Properties" <${lead.account.user}>`,
-            to: lead.prospectEmail,
-            subject: `Re: ${lead.subject}`,
-            text: decision.emailBody,
-          });
-          result.sent = true;
-          (result as any).email = decision.emailBody;
-
-          await sendTelegramAlert(`🤝 <b>Frank followed up</b> with ${lead.prospectName} re: <b>${lead.account.property.name}</b>.\n\n${lead.daysSilent} days since last contact. Check your sent mail.`);
-        } catch (err) {
-          (result as any).error = String(err);
-        }
+        // Do NOT auto-send — alert Eddie with the draft for approval
+        (result as any).email = decision.emailBody;
+        await sendTelegramAlert(
+          `🤝 <b>Frank wants to follow up</b> with ${lead.prospectName} re: <b>${lead.account.property.name}</b>.\n\n${lead.daysSilent} days since last contact.\n\n<b>Draft:</b>\n${decision.emailBody.slice(0, 500)}\n\n→ Go to frank-teal.vercel.app/conversations to send.`
+        );
       }
 
       results.push(result);

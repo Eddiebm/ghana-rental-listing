@@ -101,7 +101,7 @@ export default function InboxPage() {
   }
 
   function openReply() {
-    setReplyBody("");
+    setReplyBody(active?.frankReply || "");
     setReplySent(false);
     setReplyError("");
     setReplyOpen(true);

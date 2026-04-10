@@ -449,17 +449,16 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
       try {
         const reply = await generateReply(senderName, body, account.property, isReply);
 
-        await sendReply(account, senderEmail, senderName, subject, reply, messageId, rawReferences || messageId);
-
+        // Do NOT auto-send — draft is ready for Eddie to review and approve
         await client.messageFlagsAdd(String(uid), ["\\Seen"]);
 
-        inquiry.status = "replied";
+        inquiry.status = "new";
         inquiry.frankReply = reply;
 
         const firstName = senderName.split(" ")[0] || senderName;
         const alertMsg = isReply
-          ? `📩 <b>${firstName}</b> replied re: <b>${account.property.name}</b>.\n\nFrank responded. Check your inbox.`
-          : `🏠 New inquiry for <b>${account.property.name}</b> from <b>${firstName}</b>.\n\nFrank replied automatically.`;
+          ? `📩 <b>${firstName}</b> replied re: <b>${account.property.name}</b>.\n\n<b>Frank's draft reply:</b>\n${reply.slice(0, 600)}\n\n→ Go to frank-teal.vercel.app/inbox to review and send.`
+          : `🏠 New inquiry for <b>${account.property.name}</b> from <b>${firstName}</b>.\n\n<b>Frank's draft reply:</b>\n${reply.slice(0, 600)}\n\n→ Go to frank-teal.vercel.app/inbox to review and send.`;
 
         await sendTelegramAlert(alertMsg);
 
