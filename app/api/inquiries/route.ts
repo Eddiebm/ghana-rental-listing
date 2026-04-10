@@ -189,6 +189,32 @@ const PROFESSIONAL_ANCHORS = [
   "professor", "researcher", "clinical",
 ];
 
+// Strip FF email thread history — keep only the newest message
+function extractLatestMessage(body: string): string {
+  const CUTOFFS = [
+    "please reply above this line",
+    "--- end ---",
+    "reply directly to this email",
+    "furnished finder\nwww.furnishedfinder.com",
+    "stay safe & learn how to avoid scams",
+    "you have a new reply on furnished finder",
+    "can't view this email properly",
+  ];
+  let cut = body.length;
+  const lower = body.toLowerCase();
+  for (const marker of CUTOFFS) {
+    const idx = lower.indexOf(marker);
+    if (idx !== -1 && idx < cut) cut = idx;
+  }
+  // Also cut at the thread divider pattern: "Name - Date\nName - Date"
+  // FF threads show prior messages as "Sender - MM/DD/YYYY..."
+  const threadPattern = /\n[A-Za-z][\w. ]+ - \d{2}\/\d{2}\/\d{4}/;
+  const threadMatch = threadPattern.exec(body.slice(0, cut));
+  if (threadMatch && threadMatch.index < cut) cut = threadMatch.index;
+
+  return body.slice(0, cut).trim();
+}
+
 function extractPhone(text: string): string | null {
   const match = text.match(/(?:\+?1[-.\s]?)?(\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4})/);
   if (!match) return null;
@@ -418,6 +444,7 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
             if (stripped.length > 80) { body = stripped.slice(0, 3000); }
           }
           if (!body) body = (parsed.text || "").replace(/https?:\/\/\S+/g, "").replace(/\[.*?\]/g, "").trim().slice(0, 3000);
+          body = extractLatestMessage(body);
           const fromAddr = parsed.from?.value?.[0];
           senderName = fromAddr?.name || fromAddr?.address?.split("@")[0] || "";
           senderEmail = fromAddr?.address || "";
