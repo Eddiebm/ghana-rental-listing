@@ -346,8 +346,8 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
 
       // Identify FF system/marketing emails — read for intel but never reply
       const fromAddress = (envelope.from?.[0] as Record<string, string> | undefined);
-      const fromEmail = fromAddress?.mailbox && fromAddress?.host
-        ? `${fromAddress.mailbox}@${fromAddress.host}`.toLowerCase() : "";
+      // ImapFlow envelope gives { name, address } — not { mailbox, host }
+      const fromEmail = (fromAddress?.address || "").toLowerCase();
       const FF_SYSTEM_SENDERS = [
         "hello@communications.furnishedfinder.com",
         "noreply@furnishedfinder.com",
@@ -422,7 +422,7 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
           // fallback to envelope
           const from = envelope.from?.[0] as Record<string, string> | undefined;
           senderName = from?.name || from?.mailbox || "";
-          senderEmail = from?.mailbox && from?.host ? `${from.mailbox}@${from.host}` : "";
+          senderEmail = (from?.address || "");
         }
       }
 

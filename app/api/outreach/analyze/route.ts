@@ -56,7 +56,7 @@ async function fetchEmails(account: typeof ACCOUNTS[0]) {
 
       // Separate FF system emails — read for intel, never reply
       const fromAddr = (msg.envelope.from?.[0] as Record<string,string> | undefined);
-      const fromEmail = fromAddr?.mailbox && fromAddr?.host ? `${fromAddr.mailbox}@${fromAddr.host}`.toLowerCase() : "";
+      const fromEmail = (fromAddr?.address || "").toLowerCase();
       const isFFSystem = FF_SYSTEM_SENDERS.some(b => fromEmail === b || fromEmail.includes(b));
 
       let body = "";

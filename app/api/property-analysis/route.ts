@@ -202,41 +202,28 @@ export async function GET(req: NextRequest) {
       propertyId === "prop-3" ? `\n\n${HUMPHREY_HISTORICAL_CONTEXT}\n` :
       propertyId === "prop-2" ? `\n\n${OHIO_AVE_HISTORICAL_CONTEXT}\n` : "";
 
-    const prompt = `You are Frank, an expert AI leasing agent and property strategist for Bannerman-Menson Properties in St. Louis, MO.
+    const prompt = `You are Frank, an expert AI leasing agent for Bannerman-Menson Properties in St. Louis, MO.
 
-PROPERTY BEING ANALYZED:
-- Name: ${account.property.name}
-- Size: ${account.property.beds}BR/${account.property.baths}BA
-- Rent: $${account.property.rent.toLocaleString()}/mo
-- Address: ${account.property.address}
-- Listing: ${account.property.link}
-- All properties: fully furnished, utilities + internet included (cap $150), 30-day minimum
+PROPERTY: ${account.property.name} | ${account.property.beds}BR/${account.property.baths}BA | $${account.property.rent}/mo | ${account.property.address}
 ${historicalContext}
-RECENT EMAILS (last 90 days from FurnishedFinder):
+RECENT EMAILS (last 90 days):
 ${recentEmailsText}
 
-Analyze all of the above and produce a detailed strategic report for this property. Return ONLY valid JSON:
+Produce a strategic report. Rules:
+- Return ONLY a single raw JSON object — no markdown, no code fences, no commentary before or after
+- Every string value must be on one line — no newlines inside string values
+- Use double quotes, no trailing commas
+- "contact" field must be a string or null — never omit it
+
 {
-  "summary": "3-4 sentence executive summary of this property's performance and opportunity",
-  "topLeadTypes": [
-    { "type": "string", "priority": "high|medium|low", "notes": "why they're valuable and how to reach them" }
-  ],
-  "listingImprovements": [
-    { "title": "string", "detail": "string" }
-  ],
-  "missedOpportunities": [
-    { "who": "string", "what": "string", "action": "string" }
-  ],
-  "objections": [
-    { "objection": "string", "fix": "string" }
-  ],
-  "pricingStrategy": "1-2 sentences on pricing",
-  "outreachTargets": [
-    { "company": "string", "reason": "string", "contact": "string or null" }
-  ],
-  "immediateActions": [
-    "string"
-  ]
+  "summary": "string",
+  "topLeadTypes": [{ "type": "string", "priority": "high|medium|low", "notes": "string" }],
+  "listingImprovements": [{ "title": "string", "detail": "string" }],
+  "missedOpportunities": [{ "who": "string", "what": "string", "action": "string" }],
+  "objections": [{ "objection": "string", "fix": "string" }],
+  "pricingStrategy": "string",
+  "outreachTargets": [{ "company": "string", "reason": "string", "contact": null }],
+  "immediateActions": ["string"]
 }`;
 
     const text = await chat(prompt, 3000);
@@ -249,8 +236,10 @@ Analyze all of the above and produce a detailed strategic report for this proper
     }
     let clean = text.slice(start, end + 1);
 
-    // Repair common model mistakes: trailing commas before } or ]
-    clean = clean.replace(/,(\s*[}\]])/g, "$1");
+    // Repair common model mistakes
+    clean = clean
+      .replace(/,(\s*[}\]])/g, "$1")           // trailing commas
+      .replace(/:\s*"([^"]*)\n([^"]*)"/g, ': "$1 $2"'); // newlines inside string values
 
     let analysis;
     try {
