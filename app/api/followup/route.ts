@@ -171,7 +171,7 @@ Return JSON only:
   "shouldFollowUp": true/false,
   "reason": "one sentence why",
   "emailBody": "full email text, or null if not following up"
-}`, 800);
+}`, 800, "mid");
 
       // Extract JSON
       const start = frankDecision.indexOf("{");

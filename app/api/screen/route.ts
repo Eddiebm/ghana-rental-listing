@@ -86,7 +86,7 @@ Tell them:
 4. Once payment is confirmed, they'll receive the signed lease and move-in instructions
 5. Keep it warm, professional, and concise — no fluff
 
-Sign off as Frank, Bannerman-Menson Properties.`, 600);
+Sign off as Frank, Bannerman-Menson Properties.`, 600, "light");
 
       telegramMsg = `✅ <b>Approved — ${firstName}</b>\n${account.name}\nScore: ${residentScore} · Move-in: ${moveIn}\n\nLease + deposit instructions sent.`;
 
@@ -97,7 +97,7 @@ Sign off as Frank, Bannerman-Menson Properties.`, 600);
 Write a polite, professional decline email to ${prospectName} for ${account.name}.
 Do NOT mention the specific reason. Say the property has been committed to another applicant.
 Keep it brief, kind, and wish them well in their search.
-Sign off as Frank, Bannerman-Menson Properties.`, 300);
+Sign off as Frank, Bannerman-Menson Properties.`, 300, "light");
 
       telegramMsg = `❌ <b>Declined — ${firstName}</b>\n${account.name}\nReason: ${reasons.join(", ")}\n\nPolite decline sent.`;
 

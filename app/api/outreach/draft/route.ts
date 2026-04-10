@@ -27,7 +27,7 @@ The email should:
 - Sound like a real person, not a template
 - Sign off as "Frank | Bannerman-Menson Properties"
 
-Write ONLY the email body, no subject line.`, 1000);
+Write ONLY the email body, no subject line.`, 1000, "mid");
 
     return NextResponse.json({ draft });
   } catch (err) {

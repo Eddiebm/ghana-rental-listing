@@ -66,7 +66,7 @@ Return ONLY valid JSON:
   ]
 }`;
 
-    const text = await chat(prompt, 1800);
+    const text = await chat(prompt, 1800, "heavy");
 
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");

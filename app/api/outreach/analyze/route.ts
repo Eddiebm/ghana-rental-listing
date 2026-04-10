@@ -146,7 +146,7 @@ Analyze and return ONLY valid JSON:
   "objections": [{ "objection": "string", "frequency": "high|medium|low", "suggestion": "string" }, ...],
   "recommendations": [{ "title": "string", "detail": "string" }, ...],
   "summary": "2-3 sentence plain English summary"
-}`, 2000);
+}`, 2000, "heavy");
     // Strip markdown code fences if model wraps response
     // Extract JSON object regardless of markdown fences
     const start = text.indexOf("{");

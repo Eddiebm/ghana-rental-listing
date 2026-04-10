@@ -96,7 +96,7 @@ Rules:
 
 Write ONLY the email body, no subject line.`;
 
-  return await chat(prompt, 600);
+  return await chat(prompt, 600, "light");
 }
 
 async function sendReply(

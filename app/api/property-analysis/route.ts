@@ -226,7 +226,7 @@ Produce a strategic report. Rules:
   "immediateActions": ["string"]
 }`;
 
-    const text = await chat(prompt, 3000);
+    const text = await chat(prompt, 3000, "heavy");
 
     // Extract the outermost JSON object — handles markdown fences and trailing text
     const start = text.indexOf("{");
