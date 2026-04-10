@@ -19,8 +19,16 @@ function isInquiryEmail(subject: string): boolean {
   return s.includes("housing request") || s.includes("booking inquiry") || s.includes("id#") || s.includes("inquiry") || s.includes("new reply") || s.startsWith("re:");
 }
 
+const FF_SYSTEM_SENDERS = [
+  "hello@communications.furnishedfinder.com",
+  "noreply@furnishedfinder.com",
+  "no-reply@furnishedfinder.com",
+  "support@furnishedfinder.com",
+  "notifications@furnishedfinder.com",
+];
+
 async function fetchEmails(account: typeof ACCOUNTS[0]) {
-  if (!account.password) return [];
+  if (!account.password) return { inquiries: [], ffIntel: [] as Array<{ subject: string; body: string; date: string }> };
 
   const client = new ImapFlow({
     host: "imap.gmail.com", port: 993, secure: true,
@@ -28,7 +36,8 @@ async function fetchEmails(account: typeof ACCOUNTS[0]) {
     logger: false,
   });
 
-  const results: Array<{ property: string; senderName: string; subject: string; body: string; date: string }> = [];
+  const inquiries: Array<{ property: string; senderName: string; subject: string; body: string; date: string }> = [];
+  const ffIntel:   Array<{ subject: string; body: string; date: string }> = [];
 
   try {
     await client.connect();
@@ -44,7 +53,11 @@ async function fetchEmails(account: typeof ACCOUNTS[0]) {
       if (!msg?.envelope || !msg.source) continue;
 
       const subject = msg.envelope.subject || "";
-      if (!isInquiryEmail(subject)) continue;
+
+      // Separate FF system emails — read for intel, never reply
+      const fromAddr = (msg.envelope.from?.[0] as Record<string,string> | undefined);
+      const fromEmail = fromAddr?.mailbox && fromAddr?.host ? `${fromAddr.mailbox}@${fromAddr.host}`.toLowerCase() : "";
+      const isFFSystem = FF_SYSTEM_SENDERS.some(b => fromEmail === b || fromEmail.includes(b));
 
       let body = "";
       let senderName = "";
@@ -65,7 +78,14 @@ async function fetchEmails(account: typeof ACCOUNTS[0]) {
         }
       } catch { /* skip */ }
 
-      results.push({
+      if (isFFSystem) {
+        ffIntel.push({ subject, body: body.slice(0, 500), date: msg.envelope.date?.toISOString() || new Date().toISOString() });
+        continue;
+      }
+
+      if (!isInquiryEmail(subject)) continue;
+
+      inquiries.push({
         property: account.property,
         senderName,
         subject,
@@ -79,36 +99,42 @@ async function fetchEmails(account: typeof ACCOUNTS[0]) {
     console.error(`IMAP error for ${account.user}:`, err);
   }
 
-  return results;
+  return { inquiries, ffIntel };
 }
 
 export async function GET() {
   try {
-    const allEmails = (await Promise.all(ACCOUNTS.map(fetchEmails))).flat();
+    const results = await Promise.all(ACCOUNTS.map(fetchEmails));
+    const allEmails = results.flatMap(r => r.inquiries);
+    const allFFIntel = results.flatMap(r => r.ffIntel);
 
-    if (allEmails.length === 0) {
+    if (allEmails.length === 0 && allFFIntel.length === 0) {
       return NextResponse.json({
-        analysis: { summary: "No FurnishedFinder inquiry emails found in the last 60 days.", totalInquiries: 0, byProperty: {}, insights: [], commonQuestions: [], prospectTypes: [], recommendations: [] },
+        analysis: { summary: "No FurnishedFinder emails found in the last 60 days.", totalInquiries: 0, byProperty: {}, insights: [], commonQuestions: [], prospectTypes: [], recommendations: [] },
         emailCount: 0,
         fetchedAt: new Date().toISOString(),
       });
     }
 
-    // Summarise each email to a single line — avoids unescaped quotes breaking JSON
     const emailDump = allEmails.slice(0, 60).map((e, i) =>
       `${i + 1}. [${e.property}] ${new Date(e.date).toLocaleDateString()} | From: ${e.senderName.replace(/["\n]/g, " ")} | Subject: ${e.subject.replace(/["\n]/g, " ")}`
     ).join("\n");
 
-    const text = await chat(`You are analyzing FurnishedFinder inquiry emails for Bannerman-Menson Properties in St. Louis, MO.
+    const intelDump = allFFIntel.length > 0
+      ? `\n\nFURNISHEDFINDER PLATFORM COMMUNICATIONS (last 60 days — use for additional context, do not count as inquiries):\n` +
+        allFFIntel.map(e => `- ${e.subject.replace(/["\n]/g, " ")}: ${e.body.replace(/["\n]/g, " ").slice(0, 200)}`).join("\n")
+      : "";
+
+    const text = await chat(`You are analyzing FurnishedFinder emails for Bannerman-Menson Properties in St. Louis, MO.
 
 Properties:
-- Auntie Comfort's Oasis: 3BR/2BA, $2,000/mo
-- Ohio Ave St. Louis: 4BR/2BA, $2,895/mo
-- Jessie and James Oasis: 3BR/1BA, $2,300/mo
+- Auntie Comfort's Oasis: 3BR/2BA, $2,000/mo, Florissant, MO
+- Ohio Ave St. Louis: 4BR/2BA, $2,895/mo, Dutchtown / Gravois Park, St. Louis
+- Jessie and James Oasis: 3BR/1BA, $2,300/mo, Tower Grove East, St. Louis
 
-Emails from the last 60 days:
-
-${emailDump}
+Inquiry emails from the last 60 days:
+${emailDump || "None"}
+${intelDump}
 
 Analyze and return ONLY valid JSON:
 {

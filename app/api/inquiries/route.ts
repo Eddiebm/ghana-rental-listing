@@ -344,18 +344,48 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
 
       const envelope = msg.envelope;
 
-      // Never reply to FF system/marketing emails — only real prospect inquiries
+      // Identify FF system/marketing emails — read for intel but never reply
       const fromAddress = (envelope.from?.[0] as Record<string, string> | undefined);
       const fromEmail = fromAddress?.mailbox && fromAddress?.host
         ? `${fromAddress.mailbox}@${fromAddress.host}`.toLowerCase() : "";
-      const BLOCKED_SENDERS = [
+      const FF_SYSTEM_SENDERS = [
         "hello@communications.furnishedfinder.com",
         "noreply@furnishedfinder.com",
         "no-reply@furnishedfinder.com",
         "support@furnishedfinder.com",
         "notifications@furnishedfinder.com",
       ];
-      if (BLOCKED_SENDERS.some(b => fromEmail.includes(b) || fromEmail === b)) {
+      const isFFSystem = FF_SYSTEM_SENDERS.some(b => fromEmail.includes(b) || fromEmail === b);
+      if (isFFSystem) {
+        // Extract body for intel, mark read, never reply
+        let ffBody = "";
+        if (msg.source) {
+          try {
+            const parsed = await simpleParser(msg.source);
+            if (parsed.html) {
+              ffBody = parsed.html
+                .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
+                .replace(/<\/?(tr|p|div|br|h[1-6])[^>]*>/gi, "\n")
+                .replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ")
+                .split("\n").map((l: string) => l.trim())
+                .filter((l: string) => l.length >= 3 && !/^https?:\/\//.test(l) && (l.match(/[a-zA-Z]/g) || []).length >= 3)
+                .join("\n").slice(0, 1000);
+            } else {
+              ffBody = (parsed.text || "").replace(/https?:\/\/\S+/g, "").trim().slice(0, 1000);
+            }
+          } catch { /* skip */ }
+        }
+        results.push({
+          id: `${account.property.id}-sys-${uid}`,
+          propertyId: account.property.id,
+          property: account.property.name,
+          senderName: "FurnishedFinder",
+          senderEmail: fromEmail,
+          subject: envelope.subject || "",
+          body: ffBody,
+          date: envelope.date?.toISOString() || new Date().toISOString(),
+          status: "ff_intel" as any,
+        });
         await client.messageFlagsAdd(String(uid), ["\\Seen"]);
         continue;
       }
