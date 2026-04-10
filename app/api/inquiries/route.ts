@@ -325,22 +325,25 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
     await client.connect();
     await client.mailboxOpen("INBOX");
 
-    // Only fetch UNSEEN emails from FurnishedFinder
+    // Fetch recent emails from FurnishedFinder (last 30 days), seen or unseen
+    const since = new Date(); since.setDate(since.getDate() - 30);
     const searchResult = await client.search({
-      seen: false,
+      since,
       from: "furnishedfinder",
     });
 
-    const uids = Array.isArray(searchResult) ? searchResult.slice(-10) : [];
+    const uids = Array.isArray(searchResult) ? searchResult.slice(-20) : [];
 
     for (const uid of uids) {
       const msg = await client.fetchOne(String(uid), {
         envelope: true,
         bodyStructure: true,
         source: true,
+        flags: true,
       });
 
       if (!msg?.envelope) continue;
+      const isUnread = !msg.flags?.has("\\Seen");
 
       const envelope = msg.envelope;
 
@@ -447,41 +450,45 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
       };
 
       try {
-        const reply = await generateReply(senderName, body, account.property, isReply);
+        if (isUnread) {
+          const reply = await generateReply(senderName, body, account.property, isReply);
 
-        // Do NOT auto-send — draft is ready for Eddie to review and approve
-        await client.messageFlagsAdd(String(uid), ["\\Seen"]);
+          // Do NOT auto-send — draft ready for Eddie to review and approve
+          await client.messageFlagsAdd(String(uid), ["\\Seen"]);
 
-        inquiry.status = "new";
-        inquiry.frankReply = reply;
+          inquiry.status = "new";
+          inquiry.frankReply = reply;
 
-        const firstName = senderName.split(" ")[0] || senderName;
-        const alertMsg = isReply
-          ? `📩 <b>${firstName}</b> replied re: <b>${account.property.name}</b>.\n\n<b>Frank's draft reply:</b>\n${reply.slice(0, 600)}\n\n→ Go to frank-teal.vercel.app/inbox to review and send.`
-          : `🏠 New inquiry for <b>${account.property.name}</b> from <b>${firstName}</b>.\n\n<b>Frank's draft reply:</b>\n${reply.slice(0, 600)}\n\n→ Go to frank-teal.vercel.app/inbox to review and send.`;
+          const firstName = senderName.split(" ")[0] || senderName;
+          const alertMsg = isReply
+            ? `📩 <b>${firstName}</b> replied re: <b>${account.property.name}</b>.\n\n<b>Frank's draft reply:</b>\n${reply.slice(0, 600)}\n\n→ frank-teal.vercel.app/inbox`
+            : `🏠 New inquiry for <b>${account.property.name}</b> from <b>${firstName}</b>.\n\n<b>Frank's draft reply:</b>\n${reply.slice(0, 600)}\n\n→ frank-teal.vercel.app/inbox`;
 
-        await sendTelegramAlert(alertMsg);
+          await sendTelegramAlert(alertMsg);
 
-        // Risk flag alert — fires separately after the normal reply alert
-        if (riskFlags.level !== "none") {
-          const headlines: Record<string, string> = {
-            critical: `🛑 <b>DO NOT APPROVE — Critical risk pattern</b>`,
-            flag:     `🚨 <b>HIGH RISK — Manual review required</b>`,
-            watch:    `⚠️ <b>Watch — One risk signal detected</b>`,
-          };
-          const notes: Record<string, string> = {
-            critical: `This is the classic eviction-flight pattern: local person currently living at an Airbnb or hotel, shopping for a long-term lease. Airbnb has no rental history check — it's where people go after they've been evicted and can't get a traditional apartment. <b>Do not approve without full background check, rental history, and references.</b>`,
-            flag:     `Multiple risk signals present. Frank replied but <b>do not approve without background check + rental history.</b>`,
-            watch:    `One risk signal detected. Review the inquiry before approving.`,
-          };
-          const triggerLines = riskFlags.triggers.map(t => `• ${t}`).join("\n");
-          await sendTelegramAlert(
-            `${headlines[riskFlags.level]}\n\n` +
-            `Prospect: <b>${firstName}</b> · ${account.property.name}\n` +
-            (phone ? `Phone: <b>${phone}</b>\n` : "") +
-            `\nSignals detected:\n${triggerLines}\n\n` +
-            `${notes[riskFlags.level]}`
-          );
+          if (riskFlags.level !== "none") {
+            const headlines: Record<string, string> = {
+              critical: `🛑 <b>DO NOT APPROVE — Critical risk pattern</b>`,
+              flag:     `🚨 <b>HIGH RISK — Manual review required</b>`,
+              watch:    `⚠️ <b>Watch — One risk signal detected</b>`,
+            };
+            const notes: Record<string, string> = {
+              critical: `Local person currently at an Airbnb/hotel — classic eviction-flight pattern. <b>Do not approve without full background check, rental history, and references.</b>`,
+              flag:     `Multiple risk signals. <b>Do not approve without background check + rental history.</b>`,
+              watch:    `One risk signal detected. Review before approving.`,
+            };
+            const triggerLines = riskFlags.triggers.map(t => `• ${t}`).join("\n");
+            await sendTelegramAlert(
+              `${headlines[riskFlags.level]}\n\n` +
+              `Prospect: <b>${firstName}</b> · ${account.property.name}\n` +
+              (phone ? `Phone: <b>${phone}</b>\n` : "") +
+              `\nSignals:\n${triggerLines}\n\n` +
+              `${notes[riskFlags.level]}`
+            );
+          }
+        } else {
+          // Already-read email — show in inbox without drafting again
+          inquiry.status = "replied";
         }
       } catch (err) {
         inquiry.status = "error";
