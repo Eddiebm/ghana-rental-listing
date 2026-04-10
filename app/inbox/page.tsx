@@ -12,11 +12,22 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; dot: string }> =
   error:    { bg: "bg-red-500/10",     text: "text-red-400",     dot: "bg-red-400" },
 };
 
+interface RiskFlags {
+  missouriNumber: boolean;
+  urgentMoveIn: boolean;
+  longStory: boolean;
+  airbnbDisplacement: boolean;
+  nonProfessional: boolean;
+  triggers: string[];
+  level: "none" | "watch" | "flag" | "critical";
+}
+
 interface RealInquiry {
   id: string; propertyId: string; property: string;
   senderName: string; senderEmail: string;
   subject: string; body: string; date: string;
-  status: string; frankReply?: string; error?: string;
+  status: string; phone?: string; riskFlags?: RiskFlags;
+  frankReply?: string; error?: string;
 }
 
 function timeAgo(iso: string) {
@@ -34,12 +45,64 @@ const itemVariants = {
   visible:  { opacity: 1, x: 0, transition: { type: "spring" as const, stiffness: 200, damping: 24 } },
 };
 
+interface ScreenForm {
+  residentScore: string;
+  eviction: boolean;
+  criminal: boolean;
+  incomeVerified: boolean;
+  moveIn: string;
+  moveOut: string;
+  occupants: string;
+}
+
+const DEFAULT_FORM: ScreenForm = {
+  residentScore: "", eviction: false, criminal: false,
+  incomeVerified: false, moveIn: "", moveOut: "", occupants: "1",
+};
+
 export default function InboxPage() {
   const [inquiries, setInquiries] = useState<RealInquiry[]>([]);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState("");
   const [selected, setSelected]   = useState<string | null>(null);
   const [tab, setTab]             = useState<"message" | "reply">("message");
+
+  // Screening modal
+  const [screenOpen, setScreenOpen]     = useState(false);
+  const [form, setForm]                 = useState<ScreenForm>(DEFAULT_FORM);
+  const [screening, setScreening]       = useState(false);
+  const [verdict, setVerdict]           = useState<{ verdict: string; reasons: string[]; emailSent: boolean } | null>(null);
+
+  function openScreen() { setForm(DEFAULT_FORM); setVerdict(null); setScreenOpen(true); }
+
+  async function submitScreen() {
+    if (!active) return;
+    setScreening(true);
+    try {
+      const res = await fetch("/api/screen", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          propertyId: active.propertyId,
+          prospectName: active.senderName,
+          prospectEmail: active.senderEmail,
+          moveIn: form.moveIn,
+          moveOut: form.moveOut,
+          occupants: form.occupants,
+          residentScore: parseInt(form.residentScore) || 0,
+          eviction: form.eviction,
+          criminal: form.criminal,
+          incomeVerified: form.incomeVerified,
+        }),
+      });
+      const data = await res.json();
+      setVerdict(data);
+    } catch (e) {
+      setVerdict({ verdict: "error", reasons: [String(e)], emailSent: false });
+    } finally {
+      setScreening(false);
+    }
+  }
 
   useEffect(() => {
     fetch("/api/inquiries")
@@ -100,10 +163,27 @@ export default function InboxPage() {
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[12px] text-[var(--text-2)] truncate">{inq.property}</p>
-                  <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full ${s.bg} ${s.text}`}>
-                    <span className={`w-1 h-1 rounded-full ${s.dot}`} />
-                    {inq.status}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {inq.riskFlags?.level === "critical" && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40 font-mono font-bold">
+                        🛑 Critical
+                      </span>
+                    )}
+                    {inq.riskFlags?.level === "flag" && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/25 font-mono">
+                        🚨 Risk
+                      </span>
+                    )}
+                    {inq.riskFlags?.level === "watch" && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25 font-mono">
+                        ⚠ Watch
+                      </span>
+                    )}
+                    <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full ${s.bg} ${s.text}`}>
+                      <span className={`w-1 h-1 rounded-full ${s.dot}`} />
+                      {inq.status}
+                    </span>
+                  </div>
                 </div>
               </motion.button>
             );
@@ -120,17 +200,24 @@ export default function InboxPage() {
             className="hidden md:flex flex-1 flex-col overflow-hidden">
 
             <div className="px-6 py-4" style={{ borderBottom: "1px solid var(--border)" }}>
-              <div className="flex items-start justify-between">
+              <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="font-semibold font-[family-name:var(--font-display)] text-base">{active.senderName}</h2>
                   <p className="text-[12px] text-[var(--text-3)] font-mono mt-0.5">{active.senderEmail}</p>
                 </div>
-                {prop && (
-                  <a href={prop.link} target="_blank" rel="noopener noreferrer"
-                    className="text-[11px] text-[var(--accent)] hover:text-[var(--accent-hi)] font-mono transition-colors">
-                    View listing ↗
-                  </a>
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                  {prop && (
+                    <a href={prop.link} target="_blank" rel="noopener noreferrer"
+                      className="text-[11px] text-[var(--accent)] hover:text-[var(--accent-hi)] font-mono transition-colors">
+                      View listing ↗
+                    </a>
+                  )}
+                  <button onClick={openScreen}
+                    className="text-[11px] px-3 py-1.5 rounded-lg font-semibold transition-colors"
+                    style={{ background: "rgba(34,197,94,0.12)", color: "rgb(134,239,172)", border: "1px solid rgba(34,197,94,0.25)" }}>
+                    Approve →
+                  </button>
+                </div>
               </div>
               {prop && (
                 <div className="mt-2 flex items-center gap-2 text-[12px] text-[var(--text-2)]">
@@ -141,6 +228,40 @@ export default function InboxPage() {
                   <span className="font-mono">${prop.rent.toLocaleString()}/mo</span>
                 </div>
               )}
+              {active.riskFlags && active.riskFlags.level !== "none" && (() => {
+                const isCritical = active.riskFlags.level === "critical";
+                const isFlag = active.riskFlags.level === "flag";
+                const bgColor = isCritical ? "rgba(239,68,68,0.10)" : isFlag ? "rgba(239,68,68,0.07)" : "rgba(245,158,11,0.07)";
+                const borderColor = isCritical ? "rgba(239,68,68,0.35)" : isFlag ? "rgba(239,68,68,0.22)" : "rgba(245,158,11,0.22)";
+                const textColor = isCritical || isFlag ? "text-red-300" : "text-amber-300";
+                const subColor = isCritical || isFlag ? "text-red-400/80" : "text-amber-400/80";
+                const icon = isCritical ? "🛑" : isFlag ? "🚨" : "⚠️";
+                const headline = isCritical
+                  ? "Do not approve — eviction-flight pattern detected"
+                  : isFlag ? "High risk — manual review required"
+                  : "Watch — review before approving";
+                const explanation = isCritical
+                  ? "This is a known eviction pattern: a local person currently living at an Airbnb or hotel, unable to get a traditional lease. Airbnb requires no rental history — it's where people land after eviction. Frank replied but do not commit without full background check, rental history, and landlord references."
+                  : "Local or urgent applicants frequently have a recent eviction or housing crisis. Run background check + rental history before approving.";
+                return (
+                  <div className="mt-3 rounded-xl px-3 py-3 text-[12px] space-y-1.5"
+                    style={{ background: bgColor, border: `1px solid ${borderColor}` }}>
+                    <div className="flex items-center gap-2">
+                      <span>{icon}</span>
+                      <span className={`font-semibold ${textColor}`}>{headline}</span>
+                      {active.phone && (
+                        <span className="font-mono text-[11px] text-[var(--text-3)] ml-auto">{active.phone}</span>
+                      )}
+                    </div>
+                    <ul className="space-y-0.5 pl-1">
+                      {active.riskFlags.triggers.map((t, i) => (
+                        <li key={i} className={`text-[11px] ${subColor}`}>· {t}</li>
+                      ))}
+                    </ul>
+                    <p className="text-[11px] text-[var(--text-3)] pt-0.5 leading-relaxed">{explanation}</p>
+                  </div>
+                );
+              })()}
               <div className="flex gap-1 mt-4">
                 {(["message", "reply"] as const).map(t => (
                   <button key={t} onClick={() => setTab(t)}
@@ -202,6 +323,154 @@ export default function InboxPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Screening modal */}
+      <AnimatePresence>
+        {screenOpen && active && (
+          <>
+            {/* Backdrop */}
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+              onClick={() => !screening && setScreenOpen(false)} />
+
+            {/* Panel */}
+            <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }}
+              transition={{ type: "spring", stiffness: 280, damping: 28 }}
+              className="fixed inset-x-4 bottom-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 z-50 w-full md:w-[480px] rounded-2xl rounded-b-none md:rounded-2xl overflow-hidden"
+              style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+
+              {/* Header */}
+              <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: "1px solid var(--border)" }}>
+                <div>
+                  <p className="font-semibold text-[15px]">Screen {active.senderName.split(" ")[0]}</p>
+                  <p className="text-[11px] text-[var(--text-3)] font-mono mt-0.5">Enter RentSpree report results</p>
+                </div>
+                <button onClick={() => setScreenOpen(false)} disabled={screening}
+                  className="text-[var(--text-3)] hover:text-[var(--text-1)] text-lg leading-none transition-colors">✕</button>
+              </div>
+
+              {verdict ? (
+                /* Result screen */
+                <div className="px-5 py-6 space-y-4">
+                  {verdict.verdict === "approve" && (
+                    <div className="rounded-xl p-4 text-center space-y-1" style={{ background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.2)" }}>
+                      <p className="text-3xl">✅</p>
+                      <p className="font-semibold text-green-300">Approved</p>
+                      <p className="text-xs text-[var(--text-3)]">Lease + deposit instructions sent to {active.senderEmail}</p>
+                    </div>
+                  )}
+                  {verdict.verdict === "decline" && (
+                    <div className="rounded-xl p-4 text-center space-y-1" style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)" }}>
+                      <p className="text-3xl">❌</p>
+                      <p className="font-semibold text-red-300">Declined</p>
+                      <p className="text-xs text-red-400/70">{verdict.reasons.join(" · ")}</p>
+                      <p className="text-xs text-[var(--text-3)] mt-1">Polite decline sent to {active.senderEmail}</p>
+                    </div>
+                  )}
+                  {verdict.verdict === "review" && (
+                    <div className="rounded-xl p-4 text-center space-y-1" style={{ background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)" }}>
+                      <p className="text-3xl">⚠️</p>
+                      <p className="font-semibold text-amber-300">Needs your review</p>
+                      <p className="text-xs text-amber-400/70">{verdict.reasons.join(" · ")}</p>
+                      <p className="text-xs text-[var(--text-3)] mt-1">No email sent. Check Telegram for details.</p>
+                    </div>
+                  )}
+                  <button onClick={() => setScreenOpen(false)}
+                    className="w-full py-2.5 rounded-xl text-sm font-medium transition-colors"
+                    style={{ background: "var(--bg-hover)", border: "1px solid var(--border)" }}>
+                    Close
+                  </button>
+                </div>
+              ) : (
+                /* Form */
+                <div className="px-5 py-5 space-y-5">
+                  {/* Dates + occupants */}
+                  <div className="grid grid-cols-3 gap-3">
+                    <Field label="Move-in">
+                      <input type="date" value={form.moveIn} onChange={e => setForm(f => ({ ...f, moveIn: e.target.value }))}
+                        className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm text-[var(--text-1)] focus:outline-none focus:border-[var(--accent)]" />
+                    </Field>
+                    <Field label="Move-out">
+                      <input type="date" value={form.moveOut} onChange={e => setForm(f => ({ ...f, moveOut: e.target.value }))}
+                        className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm text-[var(--text-1)] focus:outline-none focus:border-[var(--accent)]" />
+                    </Field>
+                    <Field label="Occupants">
+                      <input type="number" min="1" max="6" value={form.occupants} onChange={e => setForm(f => ({ ...f, occupants: e.target.value }))}
+                        className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm text-[var(--text-1)] focus:outline-none focus:border-[var(--accent)]" />
+                    </Field>
+                  </div>
+
+                  {/* ResidentScore */}
+                  <Field label="TransUnion ResidentScore (350–850)">
+                    <input type="number" min="350" max="850" placeholder="e.g. 680"
+                      value={form.residentScore} onChange={e => setForm(f => ({ ...f, residentScore: e.target.value }))}
+                      className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm text-[var(--text-1)] focus:outline-none focus:border-[var(--accent)]" />
+                    {form.residentScore && (
+                      <p className={`text-[11px] mt-1 font-mono ${
+                        parseInt(form.residentScore) >= 700 ? "text-green-400" :
+                        parseInt(form.residentScore) >= 650 ? "text-amber-400" : "text-red-400"
+                      }`}>
+                        {parseInt(form.residentScore) >= 700 ? "✓ Strong" :
+                         parseInt(form.residentScore) >= 650 ? "⚠ Marginal" :
+                         parseInt(form.residentScore) >= 580 ? "⚠ Weak" : "✕ Below threshold"}
+                      </p>
+                    )}
+                  </Field>
+
+                  {/* Yes/No toggles */}
+                  <div className="space-y-2">
+                    {([
+                      { key: "eviction",      label: "Eviction on record?",     danger: true },
+                      { key: "criminal",      label: "Criminal record?",         danger: true },
+                      { key: "incomeVerified", label: "Income verified?",        danger: false },
+                    ] as const).map(({ key, label, danger }) => (
+                      <div key={key} className="flex items-center justify-between px-3 py-2.5 rounded-xl"
+                        style={{ background: "var(--bg-hover)", border: "1px solid var(--border)" }}>
+                        <span className="text-sm text-[var(--text-2)]">{label}</span>
+                        <div className="flex gap-1">
+                          {["Yes", "No"].map(opt => {
+                            const isYes = opt === "Yes";
+                            const active = key === "incomeVerified"
+                              ? (isYes ? form.incomeVerified : !form.incomeVerified)
+                              : (isYes ? (form[key] as boolean) : !(form[key] as boolean));
+                            const accent = key === "incomeVerified"
+                              ? (isYes ? "rgba(34,197,94,0.2)" : "var(--bg-card)")
+                              : (isYes ? "rgba(239,68,68,0.2)" : "rgba(34,197,94,0.2)");
+                            return (
+                              <button key={opt}
+                                onClick={() => setForm(f => ({ ...f, [key]: key === "incomeVerified" ? isYes : isYes }))}
+                                className="px-3 py-1 rounded-lg text-xs font-medium transition-colors"
+                                style={{ background: active ? accent : "transparent", border: `1px solid ${active ? "transparent" : "var(--border)"}`, color: active ? "white" : "var(--text-3)" }}>
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Submit */}
+                  <button onClick={submitScreen} disabled={screening || !form.residentScore || !form.moveIn || !form.moveOut}
+                    className="w-full py-3 rounded-xl font-semibold text-sm transition-colors disabled:opacity-40"
+                    style={{ background: "var(--accent)", color: "white" }}>
+                    {screening ? "Frank is deciding…" : "Submit — Frank decides"}
+                  </button>
+                </div>
+              )}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-[10px] uppercase tracking-widest text-[var(--text-3)] font-mono mb-1.5">{label}</p>
+      {children}
     </div>
   );
 }

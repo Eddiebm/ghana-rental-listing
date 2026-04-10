@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { ImapFlow } from "imapflow";
 
 const ACCOUNTS = [
-  { user: "aunticomfortoasis@gmail.com", password: process.env.GMAIL_AUNTIE || "", label: "AUNTIE" },
+  { user: "auntiecomfortoasis@gmail.com", password: process.env.GMAIL_AUNTIE || "", label: "AUNTIE" },
   { user: "ayiteybm@gmail.com",          password: process.env.GMAIL_AYITEY || "", label: "AYITEY" },
   { user: "sybildobbs@gmail.com",        password: process.env.GMAIL_SYBIL  || "", label: "SYBIL"  },
 ];

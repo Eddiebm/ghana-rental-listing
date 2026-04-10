@@ -37,18 +37,51 @@ const itemVariants = {
 };
 
 export default function ConversationsPage() {
-  const [threads, setThreads]   = useState<Thread[]>([]);
-  const [loading, setLoading]   = useState(true);
-  const [error, setError]       = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [threads, setThreads]       = useState<Thread[]>([]);
+  const [loading, setLoading]       = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  const [error, setError]           = useState("");
+  const [selected, setSelected]     = useState<string | null>(null);
+  const [followingUp, setFollowingUp] = useState(false);
+  const [followUpResult, setFollowUpResult] = useState<{ message: string; sent: number } | null>(null);
+
+  async function fetchThreads(silent = false) {
+    if (!silent) setLoading(true);
+    else setRefreshing(true);
+    try {
+      const res = await fetch("/api/conversations");
+      const data = await res.json();
+      if (data.error) setError(data.error);
+      else { setThreads(data.threads || []); setLastSynced(new Date()); }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }
 
   useEffect(() => {
-    fetch("/api/conversations")
-      .then(r => r.json())
-      .then(data => { if (data.error) setError(data.error); else setThreads(data.threads || []); })
-      .catch(e => setError(String(e)))
-      .finally(() => setLoading(false));
+    fetchThreads();
+    const interval = setInterval(() => fetchThreads(true), 2 * 60 * 1000);
+    return () => clearInterval(interval);
   }, []);
+
+  async function runFollowUp() {
+    setFollowingUp(true);
+    setFollowUpResult(null);
+    try {
+      const res = await fetch("/api/followup", { method: "POST" });
+      const data = await res.json();
+      const sent = (data.followedUp || []).filter((r: { sent: boolean }) => r.sent).length;
+      setFollowUpResult({ message: data.message || "Done", sent });
+    } catch (e) {
+      setFollowUpResult({ message: String(e), sent: 0 });
+    } finally {
+      setFollowingUp(false);
+    }
+  }
 
   const active = threads.find(t => t.id === selected);
 
@@ -56,10 +89,47 @@ export default function ConversationsPage() {
     <div className="flex h-screen">
       {/* Thread list */}
       <div className="w-full md:w-72 flex flex-col" style={{ borderRight: "1px solid var(--border)" }}>
-        <div className="px-4 py-4 flex items-center justify-between" style={{ borderBottom: "1px solid var(--border)" }}>
-          <h1 className="font-semibold font-[family-name:var(--font-display)] text-[15px]">Conversations</h1>
-          {!loading && <span className="text-[11px] text-[var(--text-3)] font-mono">{threads.length} threads</span>}
+        <div className="px-4 py-4 flex items-center justify-between gap-2" style={{ borderBottom: "1px solid var(--border)" }}>
+          <div>
+            <h1 className="font-semibold font-[family-name:var(--font-display)] text-[15px]">Conversations</h1>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              {refreshing ? (
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
+              ) : (
+                <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+              )}
+              <span className="text-[10px] font-mono text-[var(--text-3)]">
+                {refreshing ? "syncing…" : lastSynced ? `synced ${timeAgo(lastSynced.toISOString())} ago` : "loading…"}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => fetchThreads(true)}
+              disabled={refreshing || loading}
+              className="text-[11px] px-2 py-1 rounded-lg transition-colors disabled:opacity-30 text-[var(--text-3)] hover:text-[var(--text-2)]"
+              style={{ border: "1px solid var(--border)" }}
+              title="Refresh now"
+            >
+              ↻
+            </button>
+            <button
+              onClick={runFollowUp}
+              disabled={followingUp}
+              title="Frank reviews warm leads and sends follow-ups"
+              className="text-[11px] px-2.5 py-1 rounded-lg font-medium transition-colors disabled:opacity-50"
+              style={{ background: "var(--accent-dim)", color: "var(--accent-hi)", border: "1px solid rgba(99,102,241,0.25)" }}
+            >
+              {followingUp ? "Following up…" : "Follow Up"}
+            </button>
+          </div>
         </div>
+        {followUpResult && (
+          <div className="mx-3 mt-2 px-3 py-2 rounded-lg text-[11px] font-mono"
+            style={{ background: followUpResult.sent > 0 ? "rgba(34,197,94,0.08)" : "var(--bg-hover)", border: `1px solid ${followUpResult.sent > 0 ? "rgba(34,197,94,0.2)" : "var(--border)"}`, color: followUpResult.sent > 0 ? "rgb(134,239,172)" : "var(--text-3)" }}>
+            {followUpResult.message}
+          </div>
+        )}
 
         {error && (
           <div className="m-3 p-3 rounded-xl text-xs text-red-400 font-mono"

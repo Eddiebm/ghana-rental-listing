@@ -15,8 +15,10 @@ const frankNav = [
 const leasingNav = [
   { href: "/inbox",          label: "Inbox",          icon: "⊠" },
   { href: "/conversations",  label: "Conversations",  icon: "◎" },
-  { href: "/insights",       label: "Insights",       icon: "◬" },
-  { href: "/outreach",       label: "Outreach",       icon: "⊹" },
+  { href: "/insights",          label: "Insights",       icon: "◬" },
+  { href: "/property-analysis", label: "Deep Dive",      icon: "⊛" },
+  { href: "/market-scan",       label: "Market Scan",    icon: "◈" },
+  { href: "/outreach",          label: "Outreach",       icon: "⊹" },
   { href: "/properties",     label: "Properties",     icon: "⬡" },
   { href: "/staff",          label: "Staff",          icon: "⊕" },
   { href: "/tenants",        label: "Tenants",        icon: "◇" },

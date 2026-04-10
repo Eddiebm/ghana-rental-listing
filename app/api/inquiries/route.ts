@@ -2,22 +2,20 @@
 import { NextResponse } from "next/server";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
-import Anthropic from "@anthropic-ai/sdk";
 import { simpleParser } from "mailparser";
-
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+import { chat } from "@/lib/openrouter";
 
 const ACCOUNTS = [
   {
-    user: "aunticomfortoasis@gmail.com",
+    user: "auntiecomfortoasis@gmail.com",
     password: process.env.GMAIL_AUNTIE || "",
     property: {
-      name: "Florissant Comfort Home",
+      name: "Auntie Comfort's Oasis",
       id: "prop-1",
       beds: 3, baths: 2, rent: 2000,
       address: "Florissant, MO",
       utilities: "Utilities + internet included (cap $150)",
-      link: "https://www.furnishedfinder.com/property/304446_1",
+      link: "https://www.furnishedfinder.com/property/467891_1",
       occupiedUntil: process.env.PROP1_OCCUPIED_UNTIL || null,
     },
   },
@@ -28,7 +26,7 @@ const ACCOUNTS = [
       name: "Ohio Ave St. Louis",
       id: "prop-2",
       beds: 4, baths: 2, rent: 2895,
-      address: "Ohio Ave, St. Louis, MO 63118",
+      address: "3831 Ohio Ave, St. Louis, MO 63118",
       utilities: "Utilities + internet included (cap $150)",
       link: "https://www.furnishedfinder.com/property/401550_1",
       occupiedUntil: process.env.PROP2_OCCUPIED_UNTIL || null,
@@ -38,11 +36,11 @@ const ACCOUNTS = [
     user: "sybildobbs@gmail.com",
     password: process.env.GMAIL_SYBIL || "",
     property: {
-      name: "Tower Grove East",
+      name: "Jessie and James Oasis",
       id: "prop-3",
       beds: 3, baths: 1, rent: 2300,
-      address: "Tower Grove East, St. Louis, MO",
-      utilities: "Utilities + internet included (cap $150)",
+      address: "3436 Humphrey St, St. Louis, MO 63116",
+      utilities: "Utilities + internet included (cap $200)",
       link: "https://www.furnishedfinder.com/property/304446_1",
       occupiedUntil: process.env.PROP3_OCCUPIED_UNTIL || null,
     },
@@ -98,13 +96,7 @@ Rules:
 
 Write ONLY the email body, no subject line.`;
 
-  const response = await anthropic.messages.create({
-    model: "claude-sonnet-4-6",
-    max_tokens: 600,
-    messages: [{ role: "user", content: prompt }],
-  });
-
-  return response.content[0].type === "text" ? response.content[0].text : "";
+  return await chat(prompt, 600);
 }
 
 async function sendReply(
@@ -143,6 +135,163 @@ async function sendTelegramAlert(message: string) {
   }).catch(() => {/* non-critical */});
 }
 
+// ─── Risk Detection ────────────────────────────────────────────────────────
+
+// Missouri area codes — local numbers can indicate eviction-fleeing tenants
+const MO_AREA_CODES = new Set(["314", "417", "573", "636", "660", "816", "975"]);
+
+// Urgency phrases — prospect trying to move in immediately
+const URGENCY_PHRASES = [
+  "starting monday", "move in this week", "move in immediately", "asap", "as soon as possible",
+  "right away", "available immediately", "need it now", "need housing now", "this weekend",
+  "by friday", "by monday", "can i move in", "need a place now", "need somewhere now",
+  "move in today", "move in tomorrow", "urgent", "emergency", "displaced", "just need a place",
+  "immediately available", "looking for something now", "need it asap",
+];
+
+// Personal-story markers — overly elaborate explanations common with risky applicants
+const STORY_MARKERS = [
+  "i promise", "i swear", "i guarantee", "trust me", "i will treat", "like my own",
+  "utmost respect", "i am a good", "i am very responsible", "very clean", "very quiet",
+  "no trouble", "won't cause", "will not cause", "evicted", "fell through", "place fell through",
+  "transitional", "in transition", "between places", "staying at a hotel", "staying at airbnb",
+  "staying in airbnb", "couch surfing", "living with", "currently homeless", "lost my apartment",
+  "lost my home", "had to leave", "had to move", "family emergency", "going through a lot",
+  "long story", "it's complicated",
+];
+
+// Airbnb displacement pattern — local person currently at an Airbnb = almost always eviction flight
+// Legitimate out-of-state travelers don't mention paying Airbnb rates locally
+const AIRBNB_DISPLACEMENT_PHRASES = [
+  "staying at an airbnb", "staying in an airbnb", "staying at airbnb", "staying in airbnb",
+  "paying for airbnb", "been at an airbnb", "in an airbnb", "at an airbnb right now",
+  "airbnb is too expensive", "airbnb is not worth it", "airbnb for too long",
+  "hotel is too expensive", "been at a hotel", "staying in a hotel", "hotel room",
+];
+
+// Non-professional occupations — preferred tenants are healthcare workers, corporate, government
+// These occupations correlate with instability, irregular income, or local housing issues
+const NON_PROFESSIONAL_OCCUPATIONS = [
+  "relocation/transition", "transitional", "in transition", "between jobs", "looking for work",
+  "unemployed", "self-employed", "freelance", "gig", "doordash", "uber", "lyft", "delivery",
+  "cleaning service", "cleaning business", "daycare", "babysitter", "caregiver at home",
+  "personal assistant", "student", "hair stylist", "nail tech", "cosmetologist", "barber",
+  "server", "waitress", "bartender", "retail", "warehouse", "cashier",
+];
+
+// Strong professional anchors — these occupations lower risk significantly
+const PROFESSIONAL_ANCHORS = [
+  "travel nurse", "registered nurse", "rn ", " rn,", "nurse practitioner", "np ", "crna",
+  "physician", "doctor", "md ", " md,", "surgeon", "pharmacist", "physical therapist",
+  "occupational therapist", "respiratory therapist", "radiology", "sonographer", "ultrasound",
+  "engineer", "software", "attorney", "lawyer", "consultant", "corporate", "finance",
+  "insurance adjuster", "claims adjuster", "federal", "government", "military", "contractor",
+  "professor", "researcher", "clinical",
+];
+
+function extractPhone(text: string): string | null {
+  const match = text.match(/(?:\+?1[-.\s]?)?(\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4})/);
+  if (!match) return null;
+  return match[0].trim();
+}
+
+function getAreaCode(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const local = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  return local.slice(0, 3);
+}
+
+function isMissouriNumber(phone: string): boolean {
+  return MO_AREA_CODES.has(getAreaCode(phone));
+}
+
+function getAreaCodeLabel(phone: string): string {
+  const MO_LABELS: Record<string, string> = {
+    "314": "314 — St. Louis, MO",
+    "417": "417 — Springfield, MO",
+    "573": "573 — Central/SE Missouri",
+    "636": "636 — St. Louis suburbs (MO)",
+    "660": "660 — NW Missouri",
+    "816": "816 — Kansas City, MO",
+    "975": "975 — Kansas City, MO",
+  };
+  const ac = getAreaCode(phone);
+  return MO_LABELS[ac] || `Area code ${ac}`;
+}
+
+interface RiskFlags {
+  missouriNumber: boolean;
+  urgentMoveIn: boolean;
+  longStory: boolean;
+  airbnbDisplacement: boolean;
+  nonProfessional: boolean;
+  triggers: string[];
+  level: "none" | "watch" | "flag" | "critical";
+}
+
+function assessRisk(body: string, phone: string | null): RiskFlags {
+  const lower = body.toLowerCase();
+  const triggers: string[] = [];
+
+  // 1. Missouri/local number
+  const isMO = !!(phone && isMissouriNumber(phone));
+  if (isMO) {
+    triggers.push(`Local Missouri number (${getAreaCodeLabel(phone!)})`);
+  }
+
+  // 2. Urgency language
+  const urgencyHit = URGENCY_PHRASES.find(p => lower.includes(p));
+  if (urgencyHit) {
+    triggers.push(`Urgent move-in ("${urgencyHit}")`);
+  }
+
+  // 3. Long personal story
+  const storyHits = STORY_MARKERS.filter(m => lower.includes(m));
+  const isLong = body.length > 500;
+  const hasLongStory = storyHits.length >= 2 || (storyHits.length >= 1 && isLong);
+  if (hasLongStory) {
+    triggers.push(`Elaborate personal story (${storyHits.slice(0, 2).map(s => `"${s}"`).join(", ")})`);
+  }
+
+  // 4. Airbnb/hotel displacement — strong single signal
+  // Legitimate relocating professionals have corporate housing arranged. A local person at an Airbnb
+  // is almost always there because they were evicted — Airbnb requires no rental history check.
+  const airbnbHit = AIRBNB_DISPLACEMENT_PHRASES.find(p => lower.includes(p));
+  const hasAirbnbDisplacement = !!airbnbHit;
+  if (hasAirbnbDisplacement) {
+    triggers.push(`Currently at Airbnb/hotel ("${airbnbHit}") — eviction-flight pattern`);
+  }
+
+  // 5. Non-professional occupation — preferred tenants are healthcare, corporate, government.
+  // Skip this check if they clearly identify as a professional (nurse, engineer, etc.)
+  const isProfessional = PROFESSIONAL_ANCHORS.some(a => lower.includes(a));
+  const nonProfHit = !isProfessional && NON_PROFESSIONAL_OCCUPATIONS.find(o => lower.includes(o));
+  const isNonProfessional = !!nonProfHit;
+  if (isNonProfessional) {
+    triggers.push(`Non-professional occupation ("${nonProfHit}") — income stability concern`);
+  }
+
+  // Level scoring:
+  // critical: Airbnb + local number (strongest combo), or 3+ triggers
+  // flag: 2 triggers
+  // watch: 1 trigger
+  const level: RiskFlags["level"] =
+    (hasAirbnbDisplacement && isMO) ? "critical" :
+    triggers.length >= 3 ? "critical" :
+    triggers.length >= 2 ? "flag" :
+    triggers.length === 1 ? "watch" : "none";
+
+  return {
+    missouriNumber: isMO,
+    urgentMoveIn: !!urgencyHit,
+    longStory: hasLongStory,
+    airbnbDisplacement: hasAirbnbDisplacement,
+    nonProfessional: isNonProfessional,
+    triggers,
+    level,
+  };
+}
+
 interface ProcessedInquiry {
   id: string;
   propertyId: string;
@@ -153,6 +302,8 @@ interface ProcessedInquiry {
   body: string;
   date: string;
   status: "replied" | "new" | "error";
+  phone?: string;
+  riskFlags?: RiskFlags;
   frankReply?: string;
   error?: string;
 }
@@ -230,6 +381,10 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
 
       const isReply = subject.toLowerCase().startsWith("re:");
 
+      // Extract phone and run full risk assessment
+      const phone = extractPhone(body) || extractPhone(subject);
+      const riskFlags = assessRisk(body, phone);
+
       const inquiry: ProcessedInquiry = {
         id: `${account.property.id}-${uid}`,
         propertyId: account.property.id,
@@ -240,6 +395,8 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
         body,
         date: envelope.date?.toISOString() || new Date().toISOString(),
         status: "new",
+        ...(phone && { phone }),
+        ...(riskFlags.level !== "none" && { riskFlags }),
       };
 
       try {
@@ -258,6 +415,28 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
           : `🏠 New inquiry for <b>${account.property.name}</b> from <b>${firstName}</b>.\n\nFrank replied automatically.`;
 
         await sendTelegramAlert(alertMsg);
+
+        // Risk flag alert — fires separately after the normal reply alert
+        if (riskFlags.level !== "none") {
+          const headlines: Record<string, string> = {
+            critical: `🛑 <b>DO NOT APPROVE — Critical risk pattern</b>`,
+            flag:     `🚨 <b>HIGH RISK — Manual review required</b>`,
+            watch:    `⚠️ <b>Watch — One risk signal detected</b>`,
+          };
+          const notes: Record<string, string> = {
+            critical: `This is the classic eviction-flight pattern: local person currently living at an Airbnb or hotel, shopping for a long-term lease. Airbnb has no rental history check — it's where people go after they've been evicted and can't get a traditional apartment. <b>Do not approve without full background check, rental history, and references.</b>`,
+            flag:     `Multiple risk signals present. Frank replied but <b>do not approve without background check + rental history.</b>`,
+            watch:    `One risk signal detected. Review the inquiry before approving.`,
+          };
+          const triggerLines = riskFlags.triggers.map(t => `• ${t}`).join("\n");
+          await sendTelegramAlert(
+            `${headlines[riskFlags.level]}\n\n` +
+            `Prospect: <b>${firstName}</b> · ${account.property.name}\n` +
+            (phone ? `Phone: <b>${phone}</b>\n` : "") +
+            `\nSignals detected:\n${triggerLines}\n\n` +
+            `${notes[riskFlags.level]}`
+          );
+        }
       } catch (err) {
         inquiry.status = "error";
         inquiry.error = String(err);

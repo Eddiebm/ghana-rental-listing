@@ -4,9 +4,9 @@ import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 
 const ACCOUNTS = [
-  { user: "aunticomfortoasis@gmail.com", password: process.env.GMAIL_AUNTIE || "", property: "Florissant Comfort Home", propertyId: "prop-1" },
+  { user: "auntiecomfortoasis@gmail.com", password: process.env.GMAIL_AUNTIE || "", property: "Florissant Comfort Home", propertyId: "prop-1" },
   { user: "ayiteybm@gmail.com",          password: process.env.GMAIL_AYITEY || "", property: "Ohio Ave St. Louis",      propertyId: "prop-2" },
-  { user: "sybildobbs@gmail.com",        password: process.env.GMAIL_SYBIL  || "", property: "Tower Grove East",        propertyId: "prop-3" },
+  { user: "sybildobbs@gmail.com",        password: process.env.GMAIL_SYBIL  || "", property: "Jessie and James Oasis",        propertyId: "prop-3" },
 ];
 
 export interface Message {

@@ -101,7 +101,7 @@ export default function SettingsPage() {
           <p className="text-xs text-[#555] mb-4">Connect Gmail accounts to receive inquiries directly</p>
           <div className="flex flex-col gap-2">
             {[
-              { email: "aunticomfortoasis@gmail.com", property: "Florissant Comfort Home", connected: false },
+              { email: "auntiecomfortoasis@gmail.com", property: "Florissant Comfort Home", connected: false },
               { email: "ayiteybm@gmail.com", property: "Ohio Ave St. Louis", connected: false },
               { email: "sybildobbs@gmail.com", property: "Tower Grove East", connected: false },
             ].map((acc) => (

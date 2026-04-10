@@ -1,23 +1,15 @@
 // @ts-nocheck
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
-
-const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+import { chat } from "@/lib/openrouter";
 
 export async function POST() {
   try {
-    const response = await client.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 2000,
-      messages: [
-        {
-          role: "user",
-          content: `You are Frank, an AI leasing agent for furnished properties in St. Louis, MO.
+    const text = await chat(`You are Frank, an AI leasing agent for furnished properties in St. Louis, MO.
 
 The properties are:
-- Florissant Comfort Home: 3BR/2BA, $2,000/mo (Florissant, MO)
-- Ohio Ave St. Louis: 4BR/2BA, $2,895/mo (St. Louis, MO 63118)
-- Tower Grove East: 3BR/1BA, $2,300/mo (Tower Grove East, St. Louis, MO)
+- Auntie Comfort's Oasis: 3BR/2BA, $2,000/mo (Florissant, MO)
+- Ohio Ave St. Louis: 4BR/2BA, $2,895/mo (3831 Ohio Ave, St. Louis, MO 63118)
+- Jessie and James Oasis: 3BR/1BA, $2,300/mo (3436 Humphrey St, St. Louis, MO 63116)
 
 All utilities + internet included (cap $150). Listed on FurnishedFinder.
 
@@ -37,14 +29,9 @@ For each prospect return:
   "notes": "why they're a good prospect and what their housing needs likely are"
 }
 
-Return ONLY valid JSON array, no other text.`,
-        },
-      ],
-    });
+Return ONLY valid JSON array, no other text.`, 2000);
 
-    const text = response.content[0].type === "text" ? response.content[0].text : "";
     const prospects = JSON.parse(text);
-
     return NextResponse.json({ prospects });
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });
