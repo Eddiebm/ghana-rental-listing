@@ -67,6 +67,46 @@ export default function InboxPage() {
   const [selected, setSelected]   = useState<string | null>(null);
   const [tab, setTab]             = useState<"message" | "reply">("message");
 
+  // Reply modal
+  const [replyOpen, setReplyOpen]       = useState(false);
+  const [replyBody, setReplyBody]       = useState("");
+  const [replySending, setReplySending] = useState(false);
+  const [replySent, setReplySent]       = useState(false);
+  const [replyError, setReplyError]     = useState("");
+
+  async function sendReply() {
+    if (!active || !replyBody.trim()) return;
+    setReplySending(true);
+    setReplyError("");
+    try {
+      const res = await fetch("/api/reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          propertyId: active.propertyId,
+          to: active.senderEmail,
+          toName: active.senderName,
+          subject: active.subject,
+          body: replyBody,
+        }),
+      });
+      const data = await res.json();
+      if (data.error) setReplyError(data.error);
+      else setReplySent(true);
+    } catch (e) {
+      setReplyError(String(e));
+    } finally {
+      setReplySending(false);
+    }
+  }
+
+  function openReply() {
+    setReplyBody("");
+    setReplySent(false);
+    setReplyError("");
+    setReplyOpen(true);
+  }
+
   // Screening modal
   const [screenOpen, setScreenOpen]     = useState(false);
   const [form, setForm]                 = useState<ScreenForm>(DEFAULT_FORM);
@@ -212,6 +252,11 @@ export default function InboxPage() {
                       View listing ↗
                     </a>
                   )}
+                  <button onClick={openReply}
+                    className="text-[11px] px-3 py-1.5 rounded-lg font-semibold transition-colors"
+                    style={{ background: "rgba(99,102,241,0.12)", color: "rgb(165,180,252)", border: "1px solid rgba(99,102,241,0.25)" }}>
+                    Reply
+                  </button>
                   <button onClick={openScreen}
                     className="text-[11px] px-3 py-1.5 rounded-lg font-semibold transition-colors"
                     style={{ background: "rgba(34,197,94,0.12)", color: "rgb(134,239,172)", border: "1px solid rgba(34,197,94,0.25)" }}>
@@ -321,6 +366,66 @@ export default function InboxPage() {
             <span className="text-4xl font-mono opacity-20">⊠</span>
             <p className="text-sm">Select an inquiry</p>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Reply modal */}
+      <AnimatePresence>
+        {replyOpen && active && (
+          <>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+              onClick={() => !replySending && setReplyOpen(false)} />
+
+            <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }}
+              transition={{ type: "spring", stiffness: 280, damping: 28 }}
+              className="fixed inset-x-4 bottom-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 z-50 w-full md:w-[520px] rounded-2xl rounded-b-none md:rounded-2xl overflow-hidden"
+              style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
+
+              <div className="px-5 py-4 flex items-center justify-between" style={{ borderBottom: "1px solid var(--border)" }}>
+                <div>
+                  <p className="font-semibold text-[15px]">Reply to {active.senderName.split(" ")[0]}</p>
+                  <p className="text-[11px] text-[var(--text-3)] font-mono mt-0.5">{active.senderEmail}</p>
+                </div>
+                <button onClick={() => setReplyOpen(false)} disabled={replySending}
+                  className="text-[var(--text-3)] hover:text-[var(--text-1)] text-lg leading-none transition-colors">✕</button>
+              </div>
+
+              <div className="px-5 py-5 space-y-4">
+                {replySent ? (
+                  <div className="rounded-xl p-4 text-center space-y-2" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)" }}>
+                    <p className="text-2xl">✉️</p>
+                    <p className="font-semibold text-indigo-300">Sent</p>
+                    <p className="text-xs text-[var(--text-3)]">Your reply was sent from the {active.property} inbox</p>
+                    <button onClick={() => setReplyOpen(false)}
+                      className="mt-2 w-full py-2 rounded-xl text-sm font-medium transition-colors"
+                      style={{ background: "var(--bg-hover)", border: "1px solid var(--border)" }}>Close</button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-[11px] text-[var(--text-3)] font-mono px-1">
+                      Re: {active.subject}
+                    </div>
+                    <textarea
+                      rows={8}
+                      value={replyBody}
+                      onChange={e => setReplyBody(e.target.value)}
+                      placeholder={`Hi ${active.senderName.split(" ")[0]},\n\n`}
+                      className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-xl px-4 py-3 text-sm text-[var(--text-1)] resize-none focus:outline-none focus:border-[var(--accent)] leading-relaxed"
+                    />
+                    {replyError && (
+                      <p className="text-xs text-red-400 font-mono">{replyError}</p>
+                    )}
+                    <button onClick={sendReply} disabled={replySending || !replyBody.trim()}
+                      className="w-full py-3 rounded-xl font-semibold text-sm transition-colors disabled:opacity-40"
+                      style={{ background: "var(--accent)", color: "white" }}>
+                      {replySending ? "Sending…" : "Send from Frank"}
+                    </button>
+                  </>
+                )}
+              </div>
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
 
