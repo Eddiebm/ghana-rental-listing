@@ -1,8 +1,8 @@
-// @ts-nocheck
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { chat } from "@/lib/openrouter";
+import { rateLimit } from "@/lib/rate-limit";
 
 const ACCOUNTS = [
   { id: "prop-1", user: "auntiecomfortoasis@gmail.com", password: process.env.GMAIL_AUNTIE || "", name: "Auntie Comfort's Oasis", rent: 2000, address: "Florissant, MO" },
@@ -11,7 +11,7 @@ const ACCOUNTS = [
 ];
 
 async function sendTelegram(msg: string) {
-  await fetch(`https://api.telegram.org/bot8732845714:AAFHX9pi9TJfvkeA8_XIEC0rZRQOTChFgnY/sendMessage`, {
+  await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: "6417265616", text: msg, parse_mode: "HTML" }),
@@ -32,9 +32,31 @@ async function sendEmail(account: typeof ACCOUNTS[0], to: string, toName: string
 }
 
 export async function POST(req: NextRequest) {
+  const secret = process.env.ADMIN_SECRET;
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const ip = req.headers.get("x-forwarded-for") ?? "unknown";
+  if (!rateLimit(ip, 10, 60_000)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
   try {
+    const raw = await req.json();
     const { propertyId, prospectName, prospectEmail, moveIn, moveOut, occupants,
-            residentScore, eviction, criminal, incomeVerified } = await req.json();
+            residentScore, eviction, criminal, incomeVerified } = raw ?? {};
+
+    if (
+      typeof propertyId !== "string" || !propertyId ||
+      typeof prospectName !== "string" || !prospectName ||
+      typeof prospectEmail !== "string" || !prospectEmail
+    ) {
+      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    }
+    if (prospectName.length > 200 || prospectEmail.length > 200) {
+      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    }
 
     const account = ACCOUNTS.find(a => a.id === propertyId);
     if (!account) return NextResponse.json({ error: "Property not found" }, { status: 404 });

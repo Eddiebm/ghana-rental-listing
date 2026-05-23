@@ -1,7 +1,7 @@
-// @ts-nocheck
 export const dynamic = "force-dynamic";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { chat } from "@/lib/openrouter";
+import { rateLimit } from "@/lib/rate-limit";
 
 const PROPERTIES = [
   {
@@ -27,7 +27,12 @@ const PROPERTIES = [
   },
 ];
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for") ?? "unknown";
+  if (!rateLimit(ip, 10, 60_000)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
   try {
     const prompt = `You are a furnished housing market analyst. Analyze the St. Louis, MO short-term/mid-term furnished rental market as of April 2026.
 

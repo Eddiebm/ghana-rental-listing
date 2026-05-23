@@ -1,4 +1,3 @@
-// @ts-nocheck
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { ImapFlow } from "imapflow";
@@ -154,8 +153,9 @@ Analyze and return ONLY valid JSON:
     const clean = start !== -1 && end !== -1 ? text.slice(start, end + 1) : text;
     let analysis;
     try { analysis = JSON.parse(clean); }
-    catch (parseErr) {
-      console.error("JSON parse error:", parseErr.message);
+    catch (parseErr: unknown) {
+      const errMsg = parseErr instanceof Error ? parseErr.message : String(parseErr);
+      console.error("JSON parse error:", errMsg);
       console.error("clean[0..50]:", JSON.stringify(clean.slice(0, 50)));
       analysis = { summary: "Analysis complete but could not parse response.", raw: text.slice(0, 500), parseError: String(parseErr), cleanStart: clean.slice(0, 100) };
     }

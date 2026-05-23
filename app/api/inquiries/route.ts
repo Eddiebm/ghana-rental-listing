@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { NextResponse } from "next/server";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
@@ -126,9 +125,8 @@ async function sendReply(
 }
 
 async function sendTelegramAlert(message: string) {
-  const token = "8732845714:AAFHX9pi9TJfvkeA8_XIEC0rZRQOTChFgnY";
   const chatId = "6417265616";
-  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+  await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "HTML" }),
@@ -327,7 +325,7 @@ interface ProcessedInquiry {
   subject: string;
   body: string;
   date: string;
-  status: "replied" | "new" | "error";
+  status: "replied" | "new" | "error" | "ff_intel";
   phone?: string;
   riskFlags?: RiskFlags;
   frankReply?: string;
@@ -413,7 +411,7 @@ async function processAccount(account: typeof ACCOUNTS[0]): Promise<ProcessedInq
           subject: envelope.subject || "",
           body: ffBody,
           date: envelope.date?.toISOString() || new Date().toISOString(),
-          status: "ff_intel" as any,
+          status: "ff_intel",
         });
         await client.messageFlagsAdd(String(uid), ["\\Seen"]);
         continue;

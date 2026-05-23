@@ -1,10 +1,10 @@
-// @ts-nocheck
 export const dynamic = "force-dynamic";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
 import { chat } from "@/lib/openrouter";
+import { rateLimit } from "@/lib/rate-limit";
 
 const ACCOUNTS = [
   {
@@ -133,14 +133,24 @@ async function getWarmThreads(account: typeof ACCOUNTS[0]) {
 }
 
 async function sendTelegramAlert(message: string) {
-  await fetch(`https://api.telegram.org/bot8732845714:AAFHX9pi9TJfvkeA8_XIEC0rZRQOTChFgnY/sendMessage`, {
+  await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: "6417265616", text: message, parse_mode: "HTML" }),
   }).catch(() => {});
 }
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const secret = process.env.ADMIN_SECRET;
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const ip = req.headers.get("x-forwarded-for") ?? "unknown";
+  if (!rateLimit(ip, 10, 60_000)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
   try {
     const allWarm = (await Promise.all(ACCOUNTS.map(getWarmThreads))).flat();
 
@@ -180,11 +190,11 @@ Return JSON only:
 
       try { decision = JSON.parse(frankDecision.slice(start, end + 1)); } catch { /* skip */ }
 
-      const result = { prospect: lead.prospectName, property: lead.account.property.name, decision: decision.reason, sent: false };
+      const result: { prospect: string; property: string; decision: string; sent: boolean; email?: string } = { prospect: lead.prospectName, property: lead.account.property.name, decision: decision.reason, sent: false };
 
       if (decision.shouldFollowUp && decision.emailBody && lead.prospectEmail) {
         // Do NOT auto-send — alert Eddie with the draft for approval
-        (result as any).email = decision.emailBody;
+        result.email = decision.emailBody;
         await sendTelegramAlert(
           `🤝 <b>Frank wants to follow up</b> with ${lead.prospectName} re: <b>${lead.account.property.name}</b>.\n\n${lead.daysSilent} days since last contact.\n\n<b>Draft:</b>\n${decision.emailBody.slice(0, 500)}\n\n→ Go to frank-teal.vercel.app/conversations to send.`
         );

@@ -1,11 +1,10 @@
-// @ts-nocheck
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { chat } from "@/lib/openrouter";
 
-const BOT_TOKEN = "8732845714:AAFHX9pi9TJfvkeA8_XIEC0rZRQOTChFgnY";
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const ALLOWED_CHAT_ID = 6417265616;
 
 const ACCOUNTS = [
